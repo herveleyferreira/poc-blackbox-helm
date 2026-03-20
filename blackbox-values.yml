@@ -1,0 +1,68 @@
+replicas: 1
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 64Mi
+  limits:
+    memory: 128Mi
+
+securityContext:
+  runAsUser: 1000
+  runAsGroup: 1000
+  readOnlyRootFilesystem: true
+  runAsNonRoot: true
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop: ["ALL"]
+    add: ["NET_RAW"]
+
+service:
+  type: ClusterIP
+  port: 9115
+
+config:
+  modules:
+    http_2xx:
+      prober: http
+      timeout: 5s
+      http:
+        preferred_ip_protocol: ip4
+        valid_http_versions: ["HTTP/1.1", "HTTP/2.0"]
+        method: GET
+
+    tcp_connect:
+      prober: tcp
+      timeout: 5s
+      tcp:
+        preferred_ip_protocol: ip4
+
+    dns_nginx:
+      prober: dns
+      timeout: 5s
+      dns:
+        preferred_ip_protocol: ip4
+        transport_protocol: tcp
+        query_name: nginx-service.nginx.svc.cluster.local
+        query_type: A
+
+serviceMonitor:
+  enabled: true
+  defaults:
+    labels:
+      release: prometheus
+    interval: 30s
+    scrapeTimeout: 30s
+    path: /probe
+  targets:
+    - name: nginx-http
+      url: http://nginx-service.nginx.svc.cluster.local
+      module: http_2xx
+
+    - name: nginx-tcp
+      url: nginx-service.nginx.svc.cluster.local:80
+      module: tcp_connect
+
+    - name: nginx-dns
+      url: kube-dns.kube-system.svc.cluster.local:53
+      module: dns_nginx
